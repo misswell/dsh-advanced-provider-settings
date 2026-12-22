@@ -1,31 +1,13 @@
-# dsh-advanced-provider-settings — profile bundle patch layer
+# dsh-workspace-extensions — profile bundle patch layer
 #
-# Declared by package.json `dsh.bundle.patch`, so `dsh plugin --profile web add`
-# registers this package as a profile composition layer rather than an inert
-# dependency. The HOST half mounts on `dsh web` startup (and in headless runs
-# that load the same profile):
-#
-#   * declares this entry's config, whose `.volatile()` fields ARE the
-#     `advanced-provider-settings` settings namespace: global request headers
-#     and this plugin's UI preferences;
-#   * installs the request-scoped header bridge on the `llm/stream` waterfall;
-#   * registers the same-origin RPC routes under
-#     /dsh-advanced-provider-settings/* used by the browser half, when a web
-#     server is present.
-#
-# The BROWSER half (lib/client.js) is served to the web shell separately and
-# adds the "Advanced Settings" area to every llm-pi-ai provider card on the
-# Models page, plus the "Provider Advanced" page and a Models-page footer line.
-#
-# NOTE: no `inject` is declared here. The plugin's own service wait lives in its
-# `export const inject = ['settings', 'llm']`, and `webServer` is deliberately
-# NOT part of it: the host half reaches the web server through a `ctx.inject()`
-# child fiber rather than through its required services, so a composition without
-# one (a headless profile, an SDK embed) still mounts the settings namespace and
-# the header bridge. Requiring `webServer` here would make the whole plugin wait
-# for a service such a composition never provides — and reading it with
-# `ctx.get()` at startup finds nothing, because this entry activates BEFORE the
-# web server exists.
+# Replaces the bundled workspace browser (ui-workspace) with this fork so the
+# sidebar can carry configurable extensions. The fork registers the same
+# sidebar.workspaces / uiWorkspace / context-menu / overlay / picker seats as
+# the bundled plugin, so the built-in row is disabled while this one is active.
+# Disabling or removing this bundle removes its patch layer and the bundled
+# ui-workspace row comes back automatically.
+- id: ui-workspace
+  disabled: true
 - insert:
-    - id: advanced-provider-settings
-      name: dsh-advanced-provider-settings
+    - id: workspace-extensions
+      name: dsh-workspace-extensions

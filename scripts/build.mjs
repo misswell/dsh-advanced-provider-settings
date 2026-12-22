@@ -1,127 +1,153 @@
 #!/usr/bin/env node
-/**
- * Build for dsh-advanced-provider-settings.
- *
- * Two artifacts, because a DSH plugin has two halves with different module
- * systems:
- *
- *  - `lib/index.js`  — the HOST half. ESM for Node, loaded by the Cordis
- *    loader. `@deepseek-ai/*` and `node:*` stay external because the running
- *    DSH profile provides them (the shared `~/.dsh/profiles/node_modules`).
- *
- *  - `lib/client.js` — the BROWSER half. DSH's web shell does not load an ES
- *    module for a plugin: it calls `window.__ModuleLoader__.load({ id, factory })`
- *    and the factory receives a `require` restricted to a fixed allow-list
- *    (react, react/jsx-runtime, react-dom, and a few `@deepseek-ai/*` client
- *    packages). We therefore compile the client half to CommonJS and wrap it
- *    in that exact factory envelope, so `require("react")` inside the bundle
- *    resolves to the shell's own React instance rather than a second copy.
- *
- *  - `lib/types/**` — declarations, emitted by `tsc` (see tsconfig.build.json).
- */
-import { build } from 'esbuild'
-import { rm, mkdir, writeFile, readFile } from 'node:fs/promises'
+// Build dsh-workspace-extensions:
+//   lib/index.js  <- src/host/index.js            (Host half: synced Config schema)
+//   lib/client.js <- vendor ui-workspace 0.3.0-rc.4 bundle
+//                    + recency-sorting fix
+//                    + plugin identity, config plumbing, settings page
+//
+// Every bundle edit is an exact single-occurrence replacement; a missing or
+// duplicated anchor aborts the build instead of shipping a half-patched bundle.
+import fs from 'node:fs'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { dirname, resolve } from 'node:path'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 
-const run = promisify(execFile)
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const pkg = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+const NAME = pkg.name
+const vendorDir = path.join(root, 'vendor', 'dsh-client-ui-workspace-0.3.0-rc.4')
+const builtin = JSON.parse(fs.readFileSync(path.join(vendorDir, 'package.json'), 'utf8'))
+const original = fs.readFileSync(path.join(vendorDir, 'client.js'), 'utf8')
 
-/** Every module the web shell's allow-list can supply to a client plugin. */
-const CLIENT_STATIC_MODULES = [
-  'react',
-  'react/jsx-runtime',
-  'react-dom',
-  'react-dom/client',
-  '@deepseek-ai/cordis',
-  '@deepseek-ai/dsh-client-store',
-  '@deepseek-ai/dsh-client-ui-slots',
-  '@deepseek-ai/dsh-client-ui-primitives',
-  '@deepseek-ai/dsh-client-ui-dockkit',
-]
-
-const watch = process.argv.includes('--watch')
-
-// `PLUGIN_VERSION` is what the diagnostics panel reports as the installed
-// version, so a release whose two numbers disagree misinforms the one person
-// filing the bug report.
-const capabilities = await readFile(resolve(root, 'src/shared/capabilities.ts'), 'utf8')
-const declaredVersion = /export const PLUGIN_VERSION = '([^']+)'/.exec(capabilities)?.[1]
-if (declaredVersion !== pkg.version) {
-  throw new Error(`PLUGIN_VERSION (${declaredVersion ?? 'missing'}) does not match package.json (${pkg.version})`)
+function replaceOnce(haystack, needle, replacement) {
+  const first = haystack.indexOf(needle)
+  if (first === -1) throw new Error(`anchor not found: ${needle.slice(0, 90)}`)
+  if (haystack.indexOf(needle, first + 1) !== -1) throw new Error(`anchor not unique: ${needle.slice(0, 90)}`)
+  return haystack.slice(0, first) + replacement + haystack.slice(first + needle.length)
 }
 
-await rm(resolve(root, 'lib'), { recursive: true, force: true })
-await mkdir(resolve(root, 'lib'), { recursive: true })
+// ── Part 1: recency-sorting fix on the bundled workspace browser ─────────────
 
-/** @type {import('esbuild').BuildOptions} */
-const shared = {
-  bundle: true,
-  sourcemap: true,
-  logLevel: 'info',
-  minify: false,
-  legalComments: 'none',
-  target: ['es2022'],
+// Helpers: rank Workspaces by the newest visible top-level Session update.
+const HELPERS = [
+  'function workspaceRecency(workspace,summaries,archived,archivedFilter){let rank=-Infinity;for(const id of workspace.sessionIds){const summary=summaries[id];if(summary===void 0||!sessionVisible(summary,void 0,archived,archivedFilter))continue;if(summary.updatedAt>rank)rank=summary.updatedAt}return rank}',
+  'function orderWorkspacesByRecency(workspaces,summaries,archivedSessionIds,archivedFilter){const archived=new Set(archivedSessionIds);return workspaces.map((workspace,index)=>({workspace,index,rank:workspaceRecency(workspace,summaries,archived,archivedFilter)})).sort((a,b)=>b.rank===a.rank?a.index-b.index:b.rank-a.rank).map(entry=>entry.workspace)}',
+  'function orderWorkspaceTreeByRecency(workspaces,summaries,archivedSessionIds,archivedFilter){const archived=new Set(archivedSessionIds);const idByPath=new Map(workspaces.map(workspace=>[workspace.path,workspace.workspaceId]));const paths=[...idByPath.keys()];const children=new Map;for(const workspace of workspaces){const parentPath=owningParentFolder(workspace.path,paths);const parent=parentPath===void 0?void 0:idByPath.get(parentPath);if(parent!==void 0){const list=children.get(parent);if(list===void 0)children.set(parent,[workspace.workspaceId]);else list.push(workspace.workspaceId)}}const own=new Map(workspaces.map(workspace=>[workspace.workspaceId,workspaceRecency(workspace,summaries,archived,archivedFilter)]));const ranks=new Map;const rankOf=id=>{const cached=ranks.get(id);if(cached!==void 0)return cached;let rank=own.get(id)??-Infinity;for(const child of children.get(id)??[])rank=Math.max(rank,rankOf(child));ranks.set(id,rank);return rank};return workspaces.map((workspace,index)=>({workspace,index,rank:rankOf(workspace.workspaceId)})).sort((a,b)=>b.rank===a.rank?a.index-b.index:b.rank-a.rank).map(entry=>entry.workspace)}',
+].join('')
+
+const OLD_ORDERED = 'const orderedWorkspaces=(0,react.useMemo)(()=>workspaces.map(workspace=>{const memberIds=workspace.sessionIds;const baseOrder=orderBy===`updated`?orderByRecency(memberIds,list.byId):reconcileManualOrder(memberIds,sessionOrderByAccount[workspace.workspaceId],list.byId,orderState);return{...workspace,sessionIds:pinCurrentBlank(baseOrder,currentBlank!==void 0&&memberIds.includes(currentBlank)?currentBlank:void 0)}}),[currentBlank,list.byId,orderBy,orderState,sessionOrderByAccount,workspaces]);'
+const NEW_ORDERED = 'const orderedWorkspaces=(0,react.useMemo)(()=>{const ordered=workspaces.map(workspace=>{const memberIds=workspace.sessionIds;const baseOrder=orderBy===`updated`?orderByRecency(memberIds,list.byId):reconcileManualOrder(memberIds,sessionOrderByAccount[workspace.workspaceId],list.byId,orderState);return{...workspace,sessionIds:pinCurrentBlank(baseOrder,currentBlank!==void 0&&memberIds.includes(currentBlank)?currentBlank:void 0)}});if(orderBy!==`updated`)return ordered;return groupBy===`workspace-tree`?orderWorkspaceTreeByRecency(ordered,list.byId,archivedSessionIds,archivedFilter):orderWorkspacesByRecency(ordered,list.byId,archivedSessionIds,archivedFilter)},[archivedFilter,archivedSessionIds,currentBlank,groupBy,list.byId,orderBy,orderState,sessionOrderByAccount,workspaces]);'
+
+const OLD_DRAG = 'const siblings=workspaces.filter(workspace=>parents.get(workspace.workspaceId)===owner);const rowIndex=siblings.findIndex(workspace=>workspace.workspaceId===over.id);if(rowIndex===-1)return;const anchor=over.half===`before`?over.id:siblings[rowIndex+1]?.workspaceId;if(anchor===activeDrag.workspaceId)return;'
+const NEW_DRAG = 'const siblings=hostWorkspaces.filter(workspace=>parents.get(workspace.workspaceId)===owner);const rowIndex=siblings.findIndex(workspace=>workspace.workspaceId===over.id);if(rowIndex===-1)return;const anchor=over.half===`before`?over.id:siblings[rowIndex+1]?.workspaceId;beginManualWorkspaceOrder();if(anchor===activeDrag.workspaceId)return;'
+
+let client = original
+client = replaceOnce(client, 'const FLAT_SESSION_ORDER_KEY=`__flat_session_order__`;', `${HELPERS}const FLAT_SESSION_ORDER_KEY=\`__flat_session_order__\`;`)
+client = replaceOnce(client, OLD_ORDERED, NEW_ORDERED)
+client = replaceOnce(
+  client,
+  'function SessionTree({list,useSessionStatus,startSession,open,workspaces,ungroupedSessionIds,',
+  'function SessionTree({list,useSessionStatus,startSession,open,workspaces,hostWorkspaces,beginManualWorkspaceOrder,ungroupedSessionIds,',
+)
+client = replaceOnce(client, OLD_DRAG, NEW_DRAG)
+client = replaceOnce(
+  client,
+  'const pickOrder=(0,react.useCallback)(mode=>{actions.setOrderBy(mode,activeSessionOrders)},[actions,activeSessionOrders]);',
+  'const pickOrder=(0,react.useCallback)(mode=>{actions.setOrderBy(mode,activeSessionOrders)},[actions,activeSessionOrders]);const beginManualWorkspaceOrder=(0,react.useCallback)(()=>{if(orderBy===`updated`)actions.setOrderBy(`manual`,activeSessionOrders)},[actions,activeSessionOrders,orderBy]);',
+)
+client = replaceOnce(
+  client,
+  'workspaces:orderedWorkspaces,ungroupedSessionIds:orderedUngroupedSessionIds,',
+  'workspaces:orderedWorkspaces,hostWorkspaces:workspaces,beginManualWorkspaceOrder,ungroupedSessionIds:orderedUngroupedSessionIds,',
+)
+
+// ── Part 2: plugin identity, synced config, settings page ────────────────────
+
+// Own module id (the client loader keys bundles by package name).
+client = replaceOnce(client, 'id:`@deepseek-ai/dsh-client-ui-workspace`', `id:\`${NAME}\``)
+
+// recentViewLimit fallback: the Host schema always supplies the ref; this
+// keeps the bundle safe if a config arrives without it.
+client = replaceOnce(
+  client,
+  'config.recentViewLimit',
+  '(config?.recentViewLimit??{get:()=>10,getSnapshot:()=>10,subscribe:()=>()=>{}})',
+)
+
+// Extension options: one observable snapshot store fed by the synced Host
+// config. Future features add their own flags here.
+client = replaceOnce(
+  client,
+  'const rowToast=(0,_deepseek_ai_dsh_client_store.createSnapshotStore)(null);',
+  'const rowToast=(0,_deepseek_ai_dsh_client_store.createSnapshotStore)(null);'
+  + 'const extensionOptions=(0,_deepseek_ai_dsh_client_store.createSnapshotStore)({workspaceRecencySort:true,treeLiftAncestors:true});'
+  + 'const syncExtensionOptions=()=>{extensionOptions.set({workspaceRecencySort:config?.workspaceRecencySort?.getSnapshot()!==false,treeLiftAncestors:config?.treeLiftAncestors?.getSnapshot()!==false})};',
+)
+
+// Subscribe to the synced config refs; volatile changes apply in place.
+client = replaceOnce(
+  client,
+  'ctx.effect(()=>ctx.locale.register(NS,{zh,en,ja,es,fr,de,ru,pt}),`ui-workspace: dictionaries`);',
+  'ctx.effect(()=>ctx.locale.register(NS,{zh,en,ja,es,fr,de,ru,pt}),`ui-workspace: dictionaries`);'
+  + 'ctx.effect(()=>{syncExtensionOptions();const stops=[config?.workspaceRecencySort?.subscribe(syncExtensionOptions),config?.treeLiftAncestors?.subscribe(syncExtensionOptions)].filter(Boolean);return()=>{for(const stop of stops)stop()}},`workspace-extensions: options`);',
+)
+
+// Expose the options to the browser component as the `useExtensionOptions` hook.
+client = replaceOnce(
+  client,
+  'shortcuts:ctx.shortcuts.catalog}});const pickerInjected=',
+  'shortcuts:ctx.shortcuts.catalog,extensionOptions}});const pickerInjected=',
+)
+client = replaceOnce(client, 'useWorkspaceShortcuts,requestSearch,', 'useWorkspaceShortcuts,useExtensionOptions,requestSearch,')
+client = replaceOnce(
+  client,
+  'const shortcutState=useWorkspaceShortcuts(state=>state);',
+  'const shortcutState=useWorkspaceShortcuts(state=>state);const extensionOptions=useExtensionOptions(options=>options);',
+)
+
+// Gate the group sorting by the two feature flags.
+client = replaceOnce(
+  client,
+  'if(orderBy!==`updated`)return ordered;return groupBy===`workspace-tree`?orderWorkspaceTreeByRecency(ordered,list.byId,archivedSessionIds,archivedFilter):orderWorkspacesByRecency(ordered,list.byId,archivedSessionIds,archivedFilter)},[archivedFilter,archivedSessionIds,currentBlank,groupBy,list.byId,orderBy,orderState,sessionOrderByAccount,workspaces]);',
+  'if(orderBy!==`updated`||extensionOptions.workspaceRecencySort===false)return ordered;return groupBy===`workspace-tree`&&extensionOptions.treeLiftAncestors!==false?orderWorkspaceTreeByRecency(ordered,list.byId,archivedSessionIds,archivedFilter):orderWorkspacesByRecency(ordered,list.byId,archivedSessionIds,archivedFilter)},[archivedFilter,archivedSessionIds,currentBlank,extensionOptions,groupBy,list.byId,orderBy,orderState,sessionOrderByAccount,workspaces]);',
+)
+
+// Renderless marker for live slot inspection: proves which plugin owns the sidebar.
+client = replaceOnce(
+  client,
+  'yield ctx.slots.register({name:`sidebar.workspaces.session.row.action`,id:`pin`,order:200,locale:NS,inject:pinInjected},PinSessionRowButton)',
+  'yield ctx.slots.register({name:`sidebar.workspaces.session.row.action`,id:`pin`,order:200,locale:NS,inject:pinInjected},PinSessionRowButton);yield ctx.slots.register({name:`sidebar.workspaces.session.row.action`,id:`workspace-extensions-marker`,order:9999},()=>null)',
+)
+
+// Settings page: inject the module-scope component + locale, then register
+// the settings.section entry at the end of apply.
+const settingsSectionSource = fs.readFileSync(path.join(root, 'src', 'client', 'settings-section.js'), 'utf8')
+client = replaceOnce(
+  client,
+  'const NS=`workspace`;const inject=[',
+  `${settingsSectionSource}\nconst NS=\`workspace\`;const inject=[`,
+)
+client = replaceOnce(
+  client,
+  '},WorkspacePickerFactory)}function activeSessionRefusal(',
+  '},WorkspacePickerFactory);registerWorkspaceExtensionsSettings(ctx)}function activeSessionRefusal(',
+)
+
+// ── Write artifacts ─────────────────────────────────────────────────────────
+fs.mkdirSync(path.join(root, 'lib'), { recursive: true })
+fs.copyFileSync(path.join(root, 'src', 'host', 'index.js'), path.join(root, 'lib', 'index.js'))
+fs.writeFileSync(path.join(root, 'lib', 'client.js'), client)
+
+if (!client.includes(`id:\`${NAME}\``)) throw new Error('built bundle id does not match package name')
+if (pkg.dsh?.client?.inject === undefined) throw new Error('package.json is missing dsh.client.inject')
+if (JSON.stringify(pkg.dsh.client.inject) !== JSON.stringify(builtin.dsh.client.inject)) {
+  throw new Error('package.json dsh.client.inject drifted from the vendored built-in manifest')
 }
+if (!pkg.files?.includes('lib')) throw new Error('package.json files is missing lib')
+if (!pkg.files?.includes('cordis.patch.yml')) throw new Error('package.json files is missing cordis.patch.yml')
+if (builtin.version !== '0.3.0-rc.4') throw new Error(`unexpected vendored base version ${builtin.version}`)
 
-// ---------------------------------------------------------------- host half
-await build({
-  ...shared,
-  entryPoints: [resolve(root, 'src/index.ts')],
-  outfile: resolve(root, 'lib/index.js'),
-  format: 'esm',
-  platform: 'node',
-  // The running profile supplies every @deepseek-ai package; `@deepseek-ai/schemastery`
-  // and friends must not be duplicated into our bundle.
-  external: ['@deepseek-ai/*'],
-})
-
-// -------------------------------------------------------------- client half
-const clientOut = resolve(root, 'lib/client.js')
-await build({
-  ...shared,
-  entryPoints: [resolve(root, 'src/client/index.tsx')],
-  outfile: clientOut,
-  format: 'cjs',
-  platform: 'browser',
-  // `react` MUST resolve to the shell's single React instance; bundling a
-  // second copy breaks hooks. The @deepseek-ai client packages are supplied
-  // by the shell's static-module map, so they are external too.
-  external: CLIENT_STATIC_MODULES,
-  define: {
-    'process.env.NODE_ENV': '"production"',
-  },
-})
-
-// Wrap the CommonJS output in the loader envelope the web shell expects.
-const body = await readFile(clientOut, 'utf8')
-const indented = body
-  .split('\n')
-  .map((line) => (line.length > 0 ? `      ${line}` : line))
-  .join('\n')
-
-const wrapped = `// ${pkg.name}@${pkg.version} — browser half.
-// Generated by scripts/build.mjs; do not edit. The DSH web shell loads plugin
-// clients through this envelope, and the factory's \`require\` is restricted to
-// the shell's static-module allow-list.
-window.__ModuleLoader__.load({
-  id: ${JSON.stringify(pkg.name)},
-  factory: (require) => {
-    var module = { exports: {} };
-    var exports = module.exports;
-${indented}
-    return module.exports;
-  },
-});
-`
-await writeFile(clientOut, wrapped, 'utf8')
-
-// ------------------------------------------------------------------ types
-if (!watch) {
-  await run('npx', ['tsc', '--project', 'tsconfig.build.json'], { cwd: root })
-}
-
-console.log('\nbuilt lib/index.js, lib/client.js, lib/types/')
+console.log(JSON.stringify({
+  name: NAME, version: pkg.version,
+  client: { base: builtin.version, bytes: Buffer.byteLength(client) },
+  host: { bytes: fs.statSync(path.join(root, 'lib', 'index.js')).size },
+}, null, 2))
