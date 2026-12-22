@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] — 2026-12-22
+
+### Added
+
+**Whole-interface zoom: the zoom shortcuts now scale the entire DSH interface, behind a switch.**
+
+- New volatile config fields `wholeAppZoom` (boolean, default `true`) and `appZoomPercent` (natural 50–200, default `100`).
+- While `wholeAppZoom` is on, primary + `=`/`+`/NumpadAdd and primary + `-`/NumpadSubtract step the whole interface by 10%, and primary + `0` resets to 100%. The keys are intercepted in the window capture phase before the bundled `ui-theme` bubble-phase font-size shortcut, and the whole document is scaled with CSS `zoom` on `document.documentElement` (sidebar, conversation, panels and in-page dialogs together). Terminal focus, Alt/AltGr, IME composition and repeats are handled safely.
+- The zoom percentage is persisted through the shared settings form (`appZoomPercent`), follows live Host config changes, and rolls back to the Host value when a write is refused.
+- Settings → Workspace extensions gains the switch, a zoom-level row with − / + and reset-to-100% buttons, and the current percentage.
+- Turning the switch off clears the applied zoom and restores the bundled font-size-only shortcut behavior.
+- New test `tests/whole-app-zoom.test.mjs` runs the shipped controller against a fake window/document; `tests/config-gating.test.mjs` covers the two new fields.
+
 ## [0.1.0] — 2026-12-22
 
 ### Added

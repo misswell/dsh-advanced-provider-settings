@@ -27,6 +27,23 @@
 |---|---|---|---|---|
 | 「最近更新」时按会话时间排序工作区 | `workspaceRecencySort` | boolean | `true` | 关闭即恢复内置行为：分组按 Host 顺序，只有组内会话按最近更新排序。 |
 | 工作区树中由活跃子工作区带动祖先上移 | `treeLiftAncestors` | boolean | `true` | 关闭后每个工作区只按自己的会话排名。 |
+| 放大缩小控制整个界面 | `wholeAppZoom` | boolean | `true` | 开启后，主修饰键 + 加减号缩放整个 DSH 界面，不再只调整字号；关闭恢复内置字号快捷键。 |
+| 界面缩放级别 | `appZoomPercent` | natural 50–200 | `100` | 当前整页缩放百分比；每次按快捷键或点设置页按钮调整 10。 |
+
+设置页还会显示当前缩放百分比，并提供 − / + 与重置为 100% 按钮。
+
+### 整页缩放（放大缩小控制整体）
+
+内置 `ui-theme` 把主修饰键 + 加减号绑定为字号调整，实际观感上只放大了对话文字。开启 **放大缩小控制整个界面**（默认开启）后，本插件在 window 的捕获阶段、早于内置冒泡阶段的快捷键分发器拦截同一组按键，用 `document.documentElement` 上的 CSS `zoom` 缩放整个文档：
+
+- 主修饰键 + `=` / `+`（Shift+Equal）或小键盘加号：放大 10%。
+- 主修饰键 + `-` 或小键盘减号：缩小 10%。
+- 主修饰键 + `0`：重置为 100%。
+- 范围 50%–200%；侧栏、对话区、面板和页面内弹窗一起缩放。
+- 终端区域保留自己的按键；Alt/AltGr 组合、输入法组合正常透传，按键重复只消费不连续步进。
+- 主修饰键在 macOS 上是 Meta（同时兼容 Control），其它平台是 Control，与内置快捷键一致。
+- 缩放百分比通过共享 settings 表单写入 `appZoomPercent`，持久化到 profile 并跟随实时配置变化；Host 拒绝写入时回滚到 Host 当前值。
+- 关闭开关会清除已应用的缩放并让内置字号快捷键恢复工作；重新打开会恢复已保存的百分比。
 
 沿用内置的 `recentViewLimit` 字段（natural，默认 `10`）保留在 schema 里以保持与内置插件一致，设置页不显示。
 
@@ -73,6 +90,8 @@ cordis.patch.yml          禁用 ui-workspace，插入 workspace-extensions 行
 src/host/index.js         Host 半边：schemastery Config schema（所有字段 volatile）
 src/client/settings-section.js
                           设置页组件与注册代码，构建时注入 bundle
+src/client/whole-app-zoom.js
+                          整页缩放控制器（按键拦截、CSS zoom、持久化），构建时注入 bundle
 scripts/build.mjs         构建：vendor bundle + 精确单次替换 -> lib/client.js；
                           src/host/index.js -> lib/index.js
 vendor/dsh-client-ui-workspace-0.3.0-rc.4/
@@ -82,6 +101,8 @@ tests/recency-sort.test.mjs
                           从构建产物抽取排序函数做断言
 tests/config-gating.test.mjs
                           Config schema 默认值/校验、开关管道、门控、设置页注册
+tests/whole-app-zoom.test.mjs
+                          用假的 window/document 运行构建产物中的缩放控制器：按键、CSS zoom、开关/配置同步、持久化回退
 locale/                   插件管理器元数据（en、zh）
 icon.svg                  插件图标
 ```

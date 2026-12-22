@@ -1,7 +1,7 @@
 {
   "name": "dsh-workspace-extensions",
-  "version": "0.1.0",
-  "description": "Workspace sidebar extensions for DeepSeek Harness (DSH): configurable recency ordering of workspace groups under Last updated, with its own Settings page.",
+  "version": "0.2.0",
+  "description": "Workspace sidebar and interface zoom extensions for DeepSeek Harness (DSH): configurable recency ordering of workspace groups, whole-interface zoom shortcuts, and a Settings page.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -55,7 +55,8 @@
     "dsh-plugin",
     "workspace",
     "sidebar",
-    "settings"
+    "settings",
+    "zoom"
   ],
   "license": "MIT",
   "author": "misswell",
@@ -72,7 +73,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node tests/recency-sort.test.mjs && node tests/config-gating.test.mjs",
+    "test": "node tests/recency-sort.test.mjs && node tests/config-gating.test.mjs && node tests/whole-app-zoom.test.mjs",
     "prepack": "npm run build"
   },
   "dependencies": {

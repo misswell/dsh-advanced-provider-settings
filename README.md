@@ -27,6 +27,23 @@ Open **DSH Settings** and pick **Workspace extensions** in the left navigation. 
 |---|---|---|---|---|
 | Sort workspace groups by session time under Last updated | `workspaceRecencySort` | boolean | `true` | Off restores the bundled behavior: groups keep the Host order, only sessions inside a group follow recency. |
 | Let an active descendant lift its ancestors in the workspace tree | `treeLiftAncestors` | boolean | `true` | Off ranks each workspace only by its own sessions. |
+| Zoom controls the whole interface | `wholeAppZoom` | boolean | `true` | Primary + plus/minus scales the entire DSH interface instead of only changing font sizes; off restores the bundled font-size shortcut. |
+| Interface zoom level | `appZoomPercent` | natural 50–200 | `100` | Current whole-interface zoom; each shortcut press or settings button changes it by 10. |
+
+The Settings page also shows the current zoom percentage with − / + buttons and a reset-to-100% button.
+
+### Whole-interface zoom
+
+The bundled `ui-theme` plugin binds the primary-modifier plus/minus shortcuts to font-size changes, which in practice only grows the conversation text. With **Zoom controls the whole interface** on (the default), this plugin intercepts the same keys in the window capture phase, before the bundled bubble-phase shortcut dispatcher, and scales the whole document with CSS `zoom` on `document.documentElement`:
+
+- primary + `=` / `+` (Shift+Equal) or NumpadAdd: zoom in by 10%.
+- primary + `-` or NumpadSubtract: zoom out by 10%.
+- primary + `0`: reset to 100%.
+- Range 50%–200%; the sidebar, conversation, panels and in-page dialogs all scale together.
+- The terminal region keeps its own keys; Alt/AltGr combinations, IME composition and key repeats pass through or are consumed without stepping.
+- "Primary" is Meta on macOS (Control is also accepted there) and Control elsewhere — the same primary modifier the bundled shortcut uses.
+- The factor is stored in `appZoomPercent` through the shared settings form, so it persists in the profile and follows live config changes. A refused Host write rolls the zoom back to the Host value.
+- Turning the switch off clears the applied zoom and lets the bundled font-size shortcut work again; turning it back on reapplies the stored percentage.
 
 The inherited `recentViewLimit` field (natural, default `10`) is kept in the schema for parity with the bundled plugin; it is not shown on the settings page.
 
@@ -73,6 +90,8 @@ cordis.patch.yml          disables ui-workspace and inserts the workspace-extens
 src/host/index.js         Host half: schemastery Config schema (all fields volatile)
 src/client/settings-section.js
                           Settings page component + registration code, injected into the bundle
+src/client/whole-app-zoom.js
+                          whole-interface zoom controller (key interception, CSS zoom, persistence), injected into the bundle
 scripts/build.mjs         build: vendor bundle + exact single-occurrence edits -> lib/client.js;
                           src/host/index.js -> lib/index.js
 vendor/dsh-client-ui-workspace-0.3.0-rc.4/
@@ -82,6 +101,8 @@ tests/recency-sort.test.mjs
                           extracted ordering helpers against the built bundle
 tests/config-gating.test.mjs
                           Config schema defaults/validation, flag plumbing, gating, settings registration
+tests/whole-app-zoom.test.mjs
+                          the shipped zoom controller against a fake window/document: key handling, CSS zoom, switch/config sync, persistence fallback
 locale/                   plugin-manager metadata (en, zh)
 icon.svg                  plugin icon
 ```

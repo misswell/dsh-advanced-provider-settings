@@ -79,8 +79,8 @@ client = replaceOnce(
   client,
   'const rowToast=(0,_deepseek_ai_dsh_client_store.createSnapshotStore)(null);',
   'const rowToast=(0,_deepseek_ai_dsh_client_store.createSnapshotStore)(null);'
-  + 'const extensionOptions=(0,_deepseek_ai_dsh_client_store.createSnapshotStore)({workspaceRecencySort:true,treeLiftAncestors:true});'
-  + 'const syncExtensionOptions=()=>{extensionOptions.set({workspaceRecencySort:config?.workspaceRecencySort?.getSnapshot()!==false,treeLiftAncestors:config?.treeLiftAncestors?.getSnapshot()!==false})};',
+  + 'const extensionOptions=(0,_deepseek_ai_dsh_client_store.createSnapshotStore)({workspaceRecencySort:true,treeLiftAncestors:true,wholeAppZoom:true,appZoomPercent:100});'
+  + 'const syncExtensionOptions=()=>{extensionOptions.set({workspaceRecencySort:config?.workspaceRecencySort?.getSnapshot()!==false,treeLiftAncestors:config?.treeLiftAncestors?.getSnapshot()!==false,wholeAppZoom:config?.wholeAppZoom?.getSnapshot()!==false,appZoomPercent:config?.appZoomPercent?.getSnapshot()??100})};',
 )
 
 // Subscribe to the synced config refs; volatile changes apply in place.
@@ -88,7 +88,7 @@ client = replaceOnce(
   client,
   'ctx.effect(()=>ctx.locale.register(NS,{zh,en,ja,es,fr,de,ru,pt}),`ui-workspace: dictionaries`);',
   'ctx.effect(()=>ctx.locale.register(NS,{zh,en,ja,es,fr,de,ru,pt}),`ui-workspace: dictionaries`);'
-  + 'ctx.effect(()=>{syncExtensionOptions();const stops=[config?.workspaceRecencySort?.subscribe(syncExtensionOptions),config?.treeLiftAncestors?.subscribe(syncExtensionOptions)].filter(Boolean);return()=>{for(const stop of stops)stop()}},`workspace-extensions: options`);',
+  + 'ctx.effect(()=>{syncExtensionOptions();const stops=[config?.workspaceRecencySort?.subscribe(syncExtensionOptions),config?.treeLiftAncestors?.subscribe(syncExtensionOptions),config?.wholeAppZoom?.subscribe(syncExtensionOptions),config?.appZoomPercent?.subscribe(syncExtensionOptions)].filter(Boolean);return()=>{for(const stop of stops)stop()}},`workspace-extensions: options`);',
 )
 
 // Expose the options to the browser component as the `useExtensionOptions` hook.
@@ -121,15 +121,16 @@ client = replaceOnce(
 // Settings page: inject the module-scope component + locale, then register
 // the settings.section entry at the end of apply.
 const settingsSectionSource = fs.readFileSync(path.join(root, 'src', 'client', 'settings-section.js'), 'utf8')
+const wholeAppZoomSource = fs.readFileSync(path.join(root, 'src', 'client', 'whole-app-zoom.js'), 'utf8')
 client = replaceOnce(
   client,
   'const NS=`workspace`;const inject=[',
-  `${settingsSectionSource}\nconst NS=\`workspace\`;const inject=[`,
+  `${settingsSectionSource}\n${wholeAppZoomSource}\nconst NS=\`workspace\`;const inject=[`,
 )
 client = replaceOnce(
   client,
   '},WorkspacePickerFactory)}function activeSessionRefusal(',
-  '},WorkspacePickerFactory);registerWorkspaceExtensionsSettings(ctx)}function activeSessionRefusal(',
+  '},WorkspacePickerFactory);registerWorkspaceExtensionsSettings(ctx);installWholeAppZoom(ctx,config)}function activeSessionRefusal(',
 )
 
 // ── Write artifacts ─────────────────────────────────────────────────────────
