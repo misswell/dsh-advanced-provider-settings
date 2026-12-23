@@ -62,6 +62,8 @@
 
 插件通过 bundle 补丁替换内置 `ui-workspace` 行，请不要再同时启用另一份工作区浏览器 fork。
 
+> **重要：启用、停用或更新本插件后，请完全退出并重新打开 DeepSeek Harness。** 它是内置 `ui-workspace` 插件的 fork，替换了 `ui-conversation` 依赖的 `uiWorkspace` 服务。DSH 0.3.0-rc.4 的热重载在运行时替换这个服务时可能让 `ui-conversation` 重启不完整（`conversation` 服务缺失，消息输入框消失）。全新启动会按正确顺序加载所有插件。如果安装、更新或切换后输入框消失，请完全退出 DeepSeek Harness 再打开。
+
 - **桌面版**：Plugins → Add plugin → 选择包目录；或用 `plugin_manager install_bundle`，target 传目录。本地 checkout：
 
   ```sh

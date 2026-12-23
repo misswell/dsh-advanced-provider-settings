@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] — 2026-12-23
+
+### Fixed
+
+**Documented and guarded the runtime hot-reload hazard that could hide the message composer.**
+
+- Root cause: this plugin replaces the bundled `ui-workspace` plugin and therefore the `uiWorkspace` service that `ui-conversation` injects. When the plugin is installed, updated, enabled or disabled through client HMR on DSH 0.3.0-rc.4, `ui-conversation` is restarted and can be left with its `conversation` service missing, so the composer slot renders an empty placeholder ("conversation service unavailable") and the input box disappears. A clean application start loads the plugins in the correct order and the composer works.
+- README (English and Chinese) now states prominently that the whole DeepSeek Harness app must be fully quit and reopened after enabling, disabling or updating this plugin; the CHANGELOG records the root cause. No runtime behavior changed from 0.2.0.
+
 ## [0.2.0] — 2026-12-22
 
 ### Added

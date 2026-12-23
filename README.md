@@ -62,6 +62,8 @@ You can also override the row in the profile's `cordis.patch.yml` (the whole `co
 
 The plugin replaces the bundled `ui-workspace` row through its bundle patch, so do not enable a second workspace-browser fork at the same time.
 
+> **Important — restart the whole app after enabling, disabling or updating this plugin.** It is a fork of the bundled `ui-workspace` plugin and replaces the `uiWorkspace` service that `ui-conversation` injects. DSH 0.3.0-rc.4's hot reload can leave `ui-conversation` half-restarted when that service is swapped at runtime (the `conversation` service goes missing and the message composer disappears). A fresh start loads everything in the right order. If the composer disappears after an install, update or toggle, quit DeepSeek Harness completely and reopen it.
+
 - **Desktop app**: Plugins → Add plugin → the package directory, or `plugin_manager install_bundle` with the directory as target. For a local checkout:
 
   ```sh
