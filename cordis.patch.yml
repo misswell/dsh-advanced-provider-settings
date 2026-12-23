@@ -1,13 +1,4 @@
-# dsh-workspace-extensions — profile bundle patch layer
-#
-# Replaces the bundled workspace browser (ui-workspace) with this fork so the
-# sidebar can carry configurable extensions. The fork registers the same
-# sidebar.workspaces / uiWorkspace / context-menu / overlay / picker seats as
-# the bundled plugin, so the built-in row is disabled while this one is active.
-# Disabling or removing this bundle removes its patch layer and the bundled
-# ui-workspace row comes back automatically.
-- id: ui-workspace
-  disabled: true
+# Keep the stock ui-workspace module and all its services available.
 - insert:
     - id: workspace-extensions
       name: dsh-workspace-extensions

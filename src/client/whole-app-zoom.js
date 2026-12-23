@@ -1,5 +1,4 @@
 // >>> whole-app-zoom
-// Injected verbatim into the forked ui-workspace client bundle (module scope).
 //
 // Whole-interface zoom. The bundled ui-theme plugin binds primary + plus/minus
 // to font-size changes, which only visibly grows the conversation text. When

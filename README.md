@@ -2,9 +2,9 @@
 
 **English** · [简体中文](./README.zh-CN.md)
 
-A DeepSeek Harness (DSH) Web UI plugin that adds configurable extensions to the workspace sidebar. Today it ships one feature — **workspace groups follow the latest session update under “Last updated”** — and it is structured so more workspace features can be added as new config fields, settings rows, and bundle extensions.
+This DeepSeek Harness plugin adds workspace recency sorting and whole-interface zoom. Both can be configured in Settings → Workspace extensions.
 
-It is a fork of the bundled `@deepseek-ai/dsh-client-ui-workspace` client plugin (`0.3.0-rc.4`), shipped as a profile bundle that replaces the bundled `ui-workspace` row. The Host half contributes a synced `Config` schema; the Client half carries the full workspace browser plus the extensions.
+The plugin keeps the bundled workspace and conversation services active. It adapts the sidebar list without writing the sorted order to disk.
 
 ## The problem it fixes
 
@@ -16,7 +16,7 @@ With this plugin enabled, when the sidebar order is **Last updated**:
 - Blank placeholders, `subagent` / `side` sessions, and sessions hidden by the current archived filter do not count. Under “show archived” or “archived only”, the archived rows that are actually visible count.
 - Groups are sorted newest first. Equal ranks — including workspaces with no visible session — keep the Host order, and workspaces without a visible session follow the ranked ones.
 - In **Workspace tree** mode a workspace takes the newest time in its registered subtree, so an active child carries its ancestors up; siblings follow subtree time.
-- **Manual** order is unchanged. Dragging a workspace while in Last updated switches to Manual first and then persists the drop.
+- To persist a custom order, select **Manual** before dragging groups.
 - Session updates, archived-filter changes, and grouping changes recompute the order immediately.
 
 ## Settings
@@ -60,9 +60,9 @@ You can also override the row in the profile's `cordis.patch.yml` (the whole `co
 
 ## Install
 
-The plugin replaces the bundled `ui-workspace` row through its bundle patch, so do not enable a second workspace-browser fork at the same time.
+Keep the built-in ui-workspace plugin enabled.
 
-> **Important — restart the whole app after enabling, disabling or updating this plugin.** It is a fork of the bundled `ui-workspace` plugin and replaces the `uiWorkspace` service that `ui-conversation` injects. DSH 0.3.0-rc.4's hot reload can leave `ui-conversation` half-restarted when that service is swapped at runtime (the `conversation` service goes missing and the message composer disappears). A fresh start loads everything in the right order. If the composer disappears after an install, update or toggle, quit DeepSeek Harness completely and reopen it.
+When upgrading from a version that disabled ui-workspace, quit and reopen DeepSeek Harness once.
 
 - **Desktop app**: Plugins → Add plugin → the package directory, or `plugin_manager install_bundle` with the directory as target. For a local checkout:
 
@@ -78,58 +78,12 @@ The plugin replaces the bundled `ui-workspace` row through its bundle patch, so 
 
 - After pulling a new version, rebuild (`npm run build`) so `lib/` matches the sources. `lib/` is committed so a Git install works without a build step.
 
-To disable or remove it, turn off or remove the **Workspace extensions** bundle in Plugins. Its patch layer goes away and the bundled `ui-workspace` row comes back automatically.
+Disable Workspace extensions under Plugins to restore the default behavior.
 
 ## Compatibility
 
 - Built and verified against DeepSeek Harness **0.3.0-rc.4** (the desktop app's bundled runtime).
-- The browser half is a fork of the bundled `ui-workspace` client bundle. A DSH upgrade that changes that bundle's code or the client APIs may require re-vendoring (see below). Until then, disable the bundle to return to the bundled sidebar.
-
-## Repository layout
-
-```
-cordis.patch.yml          disables ui-workspace and inserts the workspace-extensions row
-src/host/index.js         Host half: schemastery Config schema (all fields volatile)
-src/client/settings-section.js
-                          Settings page component + registration code, injected into the bundle
-src/client/whole-app-zoom.js
-                          whole-interface zoom controller (key interception, CSS zoom, persistence), injected into the bundle
-scripts/build.mjs         build: vendor bundle + exact single-occurrence edits -> lib/client.js;
-                          src/host/index.js -> lib/index.js
-vendor/dsh-client-ui-workspace-0.3.0-rc.4/
-                          pristine bundled client bundle + manifest + license (MIT)
-lib/                      built artifacts (committed)
-tests/recency-sort.test.mjs
-                          extracted ordering helpers against the built bundle
-tests/config-gating.test.mjs
-                          Config schema defaults/validation, flag plumbing, gating, settings registration
-tests/whole-app-zoom.test.mjs
-                          the shipped zoom controller against a fake window/document: key handling, CSS zoom, switch/config sync, persistence fallback
-locale/                   plugin-manager metadata (en, zh)
-icon.svg                  plugin icon
-```
-
-### How the extension is wired
-
-- `apply(ctx, config)` receives the Host-synced config refs (`config.<field>.getSnapshot()` / `.subscribe()`).
-- A `createSnapshotStore` named `extensionOptions` holds the mapped booleans; `syncExtensionOptions()` refreshes it and the config subscriptions call it. It is exposed through `browserInjected.hooks.extensionOptions`, which the renderer binds as the `useExtensionOptions` selector hook.
-- `orderedWorkspaces` reads `extensionOptions.workspaceRecencySort` / `treeLiftAncestors` and is memoized on `extensionOptions`, so flipping a switch re-sorts immediately.
-- The settings page is registered into `settings.section` (`id: workspace-extensions`, `order: 60`) through an optional `ctx.inject(['configForms'], …)` child. It reads `configForms.get('workspace-extensions')` (the Host settings namespace equals the row id) and writes with `form.set(field, value)`.
-- `workspace-extensions-marker` is a renderless slot entry used by live inspection to confirm which plugin owns the sidebar.
-
-### Add another feature
-
-1. Add a field to `Config` in `src/host/index.js` (`z.boolean().default(...).volatile().description(...)` or another type).
-2. Map it in `scripts/build.mjs`: the `extensionOptions` initial value, `syncExtensionOptions()`, and the subscription list in the `ctx.effect` that follows the dictionaries registration.
-3. Read `extensionOptions.<field>` in the client bundle (or extend `src/client/settings-section.js` when the feature has UI).
-4. For a settings row, add copy to `extLocale` and one `row('<field>', t('…Title'), t('…Desc'))` line in `WorkspaceExtensionsSettings`.
-5. `npm run build && npm test`. `lib/client.js` changes hot-reload through DSH's client HMR; Host-half changes are picked up after re-enabling the row in Plugins (or restarting the app).
-
-### Re-vendoring for a newer DSH
-
-1. Copy the new `@deepseek-ai/dsh-client-ui-workspace` client bundle and manifest into `vendor/dsh-client-ui-workspace-<version>/` and update the path in `scripts/build.mjs`.
-2. Run `npm run build`. Anchors that no longer match fail loudly with `anchor not found` / `anchor not unique`; update the corresponding replacement in `scripts/build.mjs` for the new bundle text.
-3. `npm test`.
+- Sorting uses the live sidebar slot entry in DSH 0.3.0-rc.4. Check the slot API after upgrading DSH.
 
 ## Development
 

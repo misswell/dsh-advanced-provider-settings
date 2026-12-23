@@ -1,6 +1,6 @@
 {
   "name": "dsh-workspace-extensions",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Workspace sidebar and interface zoom extensions for DeepSeek Harness (DSH): configurable recency ordering of workspace groups, whole-interface zoom shortcuts, and a Settings page.",
   "type": "module",
   "main": "lib/index.js",
@@ -32,20 +32,9 @@
     "client": {
       "platform": "web",
       "inject": [
-        "@deepseek-ai/dsh-api-remote-access",
-        "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-api-session-controller",
-        "@deepseek-ai/dsh-api-workspace-controller",
-        "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-shortcuts",
-        "@deepseek-ai/dsh-client-ui-conversation",
-        "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-renderer",
-        "@deepseek-ai/dsh-client-ui-session",
-        "@deepseek-ai/dsh-client-ui-session-status",
-        "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-context-menu"
+        "@deepseek-ai/dsh-client-ui-workspace"
       ]
     }
   },

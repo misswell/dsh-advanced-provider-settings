@@ -1,4 +1,3 @@
-// Injected verbatim into the forked ui-workspace client bundle (module scope).
 // Defines the "Workspace extensions" page shown in DSH Settings.
 // Uses only the bundle's existing `react` and `_deepseek_ai_dsh_client_store`
 // bindings; no extra imports.

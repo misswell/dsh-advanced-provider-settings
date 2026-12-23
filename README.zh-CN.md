@@ -2,9 +2,9 @@
 
 [English](./README.md) · **简体中文**
 
-一个 DeepSeek Harness（DSH）Web UI 插件，为侧栏工作区列表提供可配置的扩展。当前只有一个功能——**「最近更新」模式下工作区分组按最新会话时间排序**——但结构按「以后继续加功能」搭好：新功能 = 新的配置字段 + 设置页开关 + 客户端 bundle 扩展。
+这个 DeepSeek Harness 插件提供工作区最近更新排序和整体缩放。两项功能都能在「设置 → 工作区扩展」中调整。
 
-它是内置 `@deepseek-ai/dsh-client-ui-workspace` 客户端插件（`0.3.0-rc.4`）的 fork，以 profile bundle 形式发布，替换内置的 `ui-workspace` 行。Host 半边只提供同步的 `Config` schema；Client 半边是完整的工作区浏览器加扩展。
+插件保留内置工作区和对话服务，只调整侧栏显示顺序，保留原来的手动排序。
 
 ## 解决什么问题
 
@@ -16,7 +16,7 @@
 - 空白占位会话、`subagent` / `side` 会话、被当前归档筛选隐藏的会话不计入；「显示已归档」「仅显示已归档」下实际可见的归档行才计入。
 - 分组按时间降序排列；时间相同（包括没有可见会话的工作区）保持 Host 顺序，没有可见会话的工作区排在后面。
 - **按工作区树** 模式下，一个工作区取它注册子树内的最新时间，活跃的子工作区会把祖先一起带到前面；同级按子树时间排。
-- **手动排序** 不变；在最近更新模式下拖拽工作区会先切到手动排序，再持久化拖放结果。
+- 要保存自定义顺序，请先选择**手动排序**，再拖拽工作区。
 - 会话更新、归档筛选变化、分组方式变化都会立即重算。
 
 ## 设置页
@@ -60,9 +60,9 @@
 
 ## 安装
 
-插件通过 bundle 补丁替换内置 `ui-workspace` 行，请不要再同时启用另一份工作区浏览器 fork。
+请保持内置 ui-workspace 插件启用。
 
-> **重要：启用、停用或更新本插件后，请完全退出并重新打开 DeepSeek Harness。** 它是内置 `ui-workspace` 插件的 fork，替换了 `ui-conversation` 依赖的 `uiWorkspace` 服务。DSH 0.3.0-rc.4 的热重载在运行时替换这个服务时可能让 `ui-conversation` 重启不完整（`conversation` 服务缺失，消息输入框消失）。全新启动会按正确顺序加载所有插件。如果安装、更新或切换后输入框消失，请完全退出 DeepSeek Harness 再打开。
+从曾停用内置工作区的版本升级时，请完整退出并重新打开 DeepSeek Harness 一次。
 
 - **桌面版**：Plugins → Add plugin → 选择包目录；或用 `plugin_manager install_bundle`，target 传目录。本地 checkout：
 
@@ -78,58 +78,12 @@
 
 - 拉取新版本后先 `npm run build` 让 `lib/` 与源码一致。`lib/` 已提交，直接从 Git 安装即可用。
 
-停用或移除：在 Plugins 里关闭或移除 **工作区扩展 / Workspace extensions** bundle，补丁层随之移除，内置 `ui-workspace` 行自动恢复。
+在插件列表中停用「工作区扩展」即可恢复默认行为。
 
 ## 兼容性
 
 - 基于 DeepSeek Harness **0.3.0-rc.4**（桌面版内置运行时）构建并验证。
-- 浏览器半边是内置 `ui-workspace` bundle 的 fork。DSH 升级若改了该 bundle 的代码或客户端 API，需要重新 vendor（见下）。在此之前可以在 Plugins 里停用本 bundle 回到内置侧栏。
-
-## 仓库结构
-
-```
-cordis.patch.yml          禁用 ui-workspace，插入 workspace-extensions 行
-src/host/index.js         Host 半边：schemastery Config schema（所有字段 volatile）
-src/client/settings-section.js
-                          设置页组件与注册代码，构建时注入 bundle
-src/client/whole-app-zoom.js
-                          整页缩放控制器（按键拦截、CSS zoom、持久化），构建时注入 bundle
-scripts/build.mjs         构建：vendor bundle + 精确单次替换 -> lib/client.js；
-                          src/host/index.js -> lib/index.js
-vendor/dsh-client-ui-workspace-0.3.0-rc.4/
-                          原始内置客户端 bundle、清单与许可证（MIT）
-lib/                      构建产物（已提交）
-tests/recency-sort.test.mjs
-                          从构建产物抽取排序函数做断言
-tests/config-gating.test.mjs
-                          Config schema 默认值/校验、开关管道、门控、设置页注册
-tests/whole-app-zoom.test.mjs
-                          用假的 window/document 运行构建产物中的缩放控制器：按键、CSS zoom、开关/配置同步、持久化回退
-locale/                   插件管理器元数据（en、zh）
-icon.svg                  插件图标
-```
-
-### 扩展是怎么接上的
-
-- `apply(ctx, config)` 收到 Host 同步下来的配置引用（`config.<field>.getSnapshot()` / `.subscribe()`）。
-- 一个 `createSnapshotStore` 快照 store `extensionOptions` 保存映射后的布尔值；`syncExtensionOptions()` 刷新它，配置订阅回调调用它。它通过 `browserInjected.hooks.extensionOptions` 暴露，渲染器绑定为 `useExtensionOptions` 选择器 hook。
-- `orderedWorkspaces` 读取 `extensionOptions.workspaceRecencySort` / `treeLiftAncestors`，并把 `extensionOptions` 放进 `useMemo` 依赖，所以切换开关立即重排。
-- 设置页通过可选的 `ctx.inject(['configForms'], …)` 子级注册到 `settings.section`（`id: workspace-extensions`，`order: 60`）。它读 `configForms.get('workspace-extensions')`（Host settings 命名空间等于行 id），用 `form.set(field, value)` 写入。
-- `workspace-extensions-marker` 是一个无渲染的槽位条目，用于在线检查确认侧栏由哪个插件接管。
-
-### 增加下一个功能
-
-1. 在 `src/host/index.js` 的 `Config` 里加字段（`z.boolean().default(...).volatile().description(...)` 或其它类型）。
-2. 在 `scripts/build.mjs` 里映射它：`extensionOptions` 初始值、`syncExtensionOptions()`、以及字典注册后面那个 `ctx.effect` 的订阅数组。
-3. 在客户端 bundle 里读 `extensionOptions.<字段>`；需要 UI 时改 `src/client/settings-section.js`。
-4. 要加设置开关：在 `extLocale` 加文案，并在 `WorkspaceExtensionsSettings` 里加一行 `row('<字段>', t('…Title'), t('…Desc'))`。
-5. `npm run build && npm test`。`lib/client.js` 变化由 DSH 客户端 HMR 热重载；Host 半边变化在 Plugins 里重新启用本行（或重启应用）后生效。
-
-### 跟随新版 DSH 重新 vendor
-
-1. 把新版本 `@deepseek-ai/dsh-client-ui-workspace` 的客户端 bundle 和清单复制到 `vendor/dsh-client-ui-workspace-<version>/`，更新 `scripts/build.mjs` 里的路径。
-2. 运行 `npm run build`。不再匹配的锚点会明确报 `anchor not found` / `anchor not unique`，按新 bundle 文本更新 `scripts/build.mjs` 里对应的替换。
-3. `npm test`。
+- 排序依赖 DSH 0.3.0-rc.4 侧栏组件接口。升级 DSH 后需重新验证该接口。
 
 ## 开发
 

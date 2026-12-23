@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] — 2026-12-23
+
+### Fixed
+
+**Rebuilt as an additive plugin: the message composer no longer disappears.**
+
+- The plugin no longer disables the bundled `ui-workspace` row and no longer forks/replaces the `uiWorkspace` service. The bundled plugin, its service and `ui-conversation` stay active and untouched; the previous `conversation service unavailable` / missing input box could be triggered by the fork's service swap during startup or hot reload.
+- The bundle patch only inserts the `workspace-extensions` row. That row registers its own settings page, zoom controller and a live wrapper around the existing `sidebar.workspaces` slot entry component. The wrapper sorts the workspace groups by recency only when the sidebar order is “Last updated” and never writes the order to the Host registry.
+- New `src/client/sidebar.js` and `src/client/recency.js`; the build script now emits a small standalone client bundle instead of patching the vendored `ui-workspace` bundle. README (English and Chinese), package metadata and tests were updated to the additive design.
+
 ## [0.2.1] — 2026-12-23
 
 ### Fixed

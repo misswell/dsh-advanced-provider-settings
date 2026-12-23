@@ -31,23 +31,10 @@ assert.throws(() => host.Config({ wholeAppZoom: 'nope' }), /expected boolean/)
 assert.throws(() => host.Config({ appZoomPercent: 20 }), /expected|min|greater|range/i)
 assert.throws(() => host.Config({ appZoomPercent: 500 }), /expected|max|less|range/i)
 
-// 2. Client bundle: module id, hooks, gating.
 const client = fs.readFileSync(path.join(dir, 'lib', 'client.js'), 'utf8')
-assert.ok(client.includes('id:`dsh-workspace-extensions`'), 'bundle id matches package name')
-assert.ok(client.includes('shortcuts:ctx.shortcuts.catalog,extensionOptions}});const pickerInjected='), 'extensionOptions injected into browser hooks')
-assert.ok(client.includes('useWorkspaceShortcuts,useExtensionOptions,requestSearch,'), 'component receives useExtensionOptions')
-assert.ok(client.includes('const extensionOptions=useExtensionOptions(options=>options);'), 'component reads options through the hook')
-assert.ok(client.includes('if(orderBy!==`updated`||extensionOptions.workspaceRecencySort===false)return ordered;'), 'master switch gates group sorting')
-assert.ok(client.includes('groupBy===`workspace-tree`&&extensionOptions.treeLiftAncestors!==false?orderWorkspaceTreeByRecency('), 'tree lift flag chooses subtree ranking')
-assert.ok(client.includes('},[archivedFilter,archivedSessionIds,currentBlank,extensionOptions,groupBy,list.byId,orderBy,orderState,sessionOrderByAccount,workspaces]);'), 'memo recomputes when options change')
-assert.ok(client.includes('config?.workspaceRecencySort?.subscribe(syncExtensionOptions)'), 'subscribes to workspaceRecencySort')
-assert.ok(client.includes('config?.treeLiftAncestors?.subscribe(syncExtensionOptions)'), 'subscribes to treeLiftAncestors')
-assert.ok(client.includes('config?.wholeAppZoom?.subscribe(syncExtensionOptions)'), 'subscribes to wholeAppZoom')
-assert.ok(client.includes('config?.appZoomPercent?.subscribe(syncExtensionOptions)'), 'subscribes to appZoomPercent')
-
 // 2b. Settings page: registered into settings.section over the workspace-extensions namespace.
 assert.ok(client.includes('registerWorkspaceExtensionsSettings(ctx)'), 'settings registration runs inside apply')
-assert.ok(client.includes('installWholeAppZoom(ctx,config)'), 'whole-app zoom controller runs inside apply')
+assert.ok(client.includes('installWholeAppZoom(ctx, config)'), 'whole-app zoom controller runs inside apply')
 assert.ok(client.includes("ctx.inject(['configForms'], (sub) => {"), 'configForms is an optional injected service')
 assert.ok(client.includes("sub.configForms.get('workspace-extensions')"), 'reads the workspace-extensions settings namespace')
 assert.ok(client.includes("name: 'settings.section'"), 'registers into the settings.section slot')
@@ -59,27 +46,52 @@ assert.ok(client.includes("row('treeLiftAncestors'"), 'tree toggle row is presen
 assert.ok(client.includes("row('wholeAppZoom'"), 'whole-app zoom toggle row is present')
 assert.ok(client.includes("commit('appZoomPercent'"), 'zoom level controls write appZoomPercent')
 
-// 3. syncExtensionOptions maps synced config refs into the option snapshot.
-const m = client.match(/const syncExtensionOptions=\(\)=>\{extensionOptions\.set\(\{[^}]*\}\)\};/)
-assert.ok(m, 'syncExtensionOptions found')
-const makeRef = value => ({ getSnapshot: () => value })
-const runSync = (config) => {
-  const store = { value: null, set(v) { this.value = v } }
-  new Function('config', 'extensionOptions', `${m[0]}; syncExtensionOptions();`)(config, store)
-  return store.value
+// Test the shipped module using an existing official workspace entry.
+const patch = fs.readFileSync(path.join(dir, 'cordis.patch.yml'), 'utf8')
+assert.doesNotMatch(patch, /id: ui-workspace|disabled:/)
+let plugin
+const react = {
+  createElement: (Component, props) => Component(props),
+  useSyncExternalStore: (_, get) => get(),
+  useMemo: fn => fn(),
 }
-const allTrue = { workspaceRecencySort: true, treeLiftAncestors: true, wholeAppZoom: true, appZoomPercent: 100 }
-assert.deepEqual(runSync({
-  workspaceRecencySort: makeRef(true), treeLiftAncestors: makeRef(true), wholeAppZoom: makeRef(true), appZoomPercent: makeRef(100),
-}), allTrue)
-assert.deepEqual(runSync({
-  workspaceRecencySort: makeRef(false), treeLiftAncestors: makeRef(true), wholeAppZoom: makeRef(false), appZoomPercent: makeRef(140),
-}), { workspaceRecencySort: false, treeLiftAncestors: true, wholeAppZoom: false, appZoomPercent: 140 })
-assert.deepEqual(runSync({
-  workspaceRecencySort: makeRef(true), treeLiftAncestors: makeRef(false), wholeAppZoom: makeRef(true), appZoomPercent: makeRef(90),
-}), { workspaceRecencySort: true, treeLiftAncestors: false, wholeAppZoom: true, appZoomPercent: 90 })
-// Missing refs (older host config) fall back to enabled defaults.
-assert.deepEqual(runSync({}), allTrue)
-assert.deepEqual(runSync(undefined), allTrue)
-
-console.log('config-gating: all assertions passed against ' + dir)
+new Function('window', client)({ __ModuleLoader__: { load({id, factory}) {
+  assert.equal(id, 'dsh-workspace-extensions')
+  plugin = factory(name => name === 'react' ? react : {})
+} } })
+const original = props => props.useWorkspaces(s => s.items.map(w => w.workspaceId))
+const entry = { module: '@deepseek-ai/dsh-client-ui-workspace', component: original }
+const cleanup = []
+let changed
+let entries = []
+let orderBy = 'updated'
+let enabled = true
+const state = {items: ['a','b'].map(id => ({workspaceId:id, sessionIds:[id]})), archivedSessionIds:[]}
+const byId = {a:{updatedAt:1}, b:{updatedAt:2}}
+const props = {
+  useWorkspaces: fn => fn(state),
+  useSessions: fn => fn({byId}),
+  useStore: fn => fn({orderBy,groupBy:'workspace'}),
+}
+plugin.apply({
+  slots: {entries: () => entries, subscribe: (_, fn) => { changed = fn; return () => {changed = null} }},
+  effect: fn => cleanup.push(fn()), locale: {register: () => () => {}}, inject: () => {},
+}, {workspaceRecencySort:{getSnapshot: () => enabled}})
+entries = [entry]
+changed()
+assert.deepEqual(entry.component(props), ['b','a'])
+byId.a.updatedAt = 3
+assert.deepEqual(entry.component(props), ['a','b'])
+byId.b.updatedAt = 4
+enabled = false
+assert.deepEqual(entry.component(props), ['a','b'])
+enabled = true
+orderBy = 'manual'
+assert.deepEqual(entry.component(props), ['a','b'])
+orderBy = 'updated'
+assert.deepEqual(entry.component(props), ['b','a'])
+assert.deepEqual(original(props), ['a','b'])
+for (const stop of cleanup.reverse()) stop()
+assert.equal(entry.component, original)
+assert.equal(changed, null)
+console.log('settings, live sorting and disposal passed')

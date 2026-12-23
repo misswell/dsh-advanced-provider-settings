@@ -1,6 +1,3 @@
-// Verifies the Workspace recency ordering that ships in the patched client
-// bundle. The functions under test are extracted from patched/client.js, so
-// this exercises the exact code appended to the installed bundle.
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -10,22 +7,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const bundlePath = process.argv[2] ?? path.join(here, '..', 'lib', 'client.js')
 const src = fs.readFileSync(bundlePath, 'utf8')
 
-function slice(startNeedle, endNeedle) {
-  const a = src.indexOf(startNeedle)
-  const b = src.indexOf(endNeedle, a + startNeedle.length)
-  if (a === -1 || b === -1) throw new Error(`cannot extract ${startNeedle}`)
-  return src.slice(a, b)
-}
-
-const code = [
-  'const assertNever$1 = value => { throw new Error("unexpected " + value) }',
-  slice('function sessionVisible(session,current,archived,archivedFilter){', 'function sectionMembers('),
-  slice('function folderPath(path){', 'function owningParentFolder('),
-  slice('function owningParentFolder(path,parents){', 'function workspaceRecency('),
-  slice('function workspaceRecency(workspace,summaries,archived,archivedFilter){', 'const FLAT_SESSION_ORDER_KEY='),
-  'return { orderWorkspacesByRecency, orderWorkspaceTreeByRecency, workspaceRecency }',
-].join('\n')
-const { orderWorkspacesByRecency, orderWorkspaceTreeByRecency } = new Function(code)()
+const orderWorkspacesByRecency = new Function(src.slice(src.indexOf('function orderGroups'), src.indexOf('function installSidebar')) + '\nreturn orderGroups')()
+const orderWorkspaceTreeByRecency = (...args) => orderWorkspacesByRecency(...args, true)
 
 const session = (id, updatedAt, extra = {}) => ({
   id, updatedAt, blank: false, origin: 'user', ...extra,
