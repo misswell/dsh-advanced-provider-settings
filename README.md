@@ -27,6 +27,7 @@ Open **DSH Settings** and pick **Workspace extensions** in the left navigation. 
 |---|---|---|---|---|
 | Sort workspace groups by session time under Last updated | `workspaceRecencySort` | boolean | `true` | Off restores the bundled behavior: groups keep the Host order, only sessions inside a group follow recency. |
 | Let an active descendant lift its ancestors in the workspace tree | `treeLiftAncestors` | boolean | `true` | Off ranks each workspace only by its own sessions. |
+| Full-width conversation | `fullWidthConversation` | boolean | `true` | Fit messages and composer to the pane. Turn off to restore native width. |
 | Zoom controls the whole interface | `wholeAppZoom` | boolean | `true` | Primary + plus/minus scales the entire DSH interface instead of only changing font sizes; off restores the bundled font-size shortcut. |
 | Interface zoom level | `appZoomPercent` | natural 50–200 | `100` | Current whole-interface zoom; each shortcut press or settings button changes it by 10. |
 

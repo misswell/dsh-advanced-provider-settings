@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] — 2026-12-23
+
+### Added
+
+**Full-width conversation layout, behind a switch.**
+
+- New volatile config `fullWidthConversation` (boolean, default `true`): messages and the composer fit the available conversation pane (including split views); turn it off in Settings → Workspace extensions to restore the previous fixed width and drag handles.
+- New `src/client/full-width.js` injects a scoped stylesheet driven by the live config and removes it when the switch is off or the plugin unloads; wired into the additive plugin's apply and included in the build and config-gating tests. README (English and Chinese) updated.
+
 ## [0.2.2] — 2026-12-23
 
 ### Fixed

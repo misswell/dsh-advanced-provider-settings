@@ -12,7 +12,7 @@ const dir = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '..')
 const host = await import(pathToFileURL(path.join(dir, 'lib', 'index.js')).href)
 assert.ok(host.Config, 'host exports Config')
 assert.deepEqual(Object.keys(host.Config.dict), [
-  'recentViewLimit', 'workspaceRecencySort', 'treeLiftAncestors', 'wholeAppZoom', 'appZoomPercent',
+  'recentViewLimit', 'workspaceRecencySort', 'treeLiftAncestors', 'fullWidthConversation', 'wholeAppZoom', 'appZoomPercent',
 ])
 const defaults = host.Config({})
 assert.equal(defaults.recentViewLimit.get(), 10)
@@ -20,6 +20,8 @@ assert.equal(defaults.workspaceRecencySort.get(), true)
 assert.equal(defaults.treeLiftAncestors.get(), true)
 assert.equal(defaults.wholeAppZoom.get(), true)
 assert.equal(defaults.appZoomPercent.get(), 100)
+assert.equal(defaults.fullWidthConversation.get(), true)
+assert.equal(host.Config({fullWidthConversation:false}).fullWidthConversation.get(), false)
 const off = host.Config({ workspaceRecencySort: false, treeLiftAncestors: false, wholeAppZoom: false, appZoomPercent: 150 })
 assert.equal(off.workspaceRecencySort.get(), false)
 assert.equal(off.treeLiftAncestors.get(), false)

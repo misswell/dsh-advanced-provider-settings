@@ -27,6 +27,7 @@
 |---|---|---|---|---|
 | 「最近更新」时按会话时间排序工作区 | `workspaceRecencySort` | boolean | `true` | 关闭即恢复内置行为：分组按 Host 顺序，只有组内会话按最近更新排序。 |
 | 工作区树中由活跃子工作区带动祖先上移 | `treeLiftAncestors` | boolean | `true` | 关闭后每个工作区只按自己的会话排名。 |
+| 对话区全宽显示 | `fullWidthConversation` | boolean | `true` | 消息和输入框随主对话区宽度调整，关闭后恢复内置宽度。 |
 | 放大缩小控制整个界面 | `wholeAppZoom` | boolean | `true` | 开启后，主修饰键 + 加减号缩放整个 DSH 界面，不再只调整字号；关闭恢复内置字号快捷键。 |
 | 界面缩放级别 | `appZoomPercent` | natural 50–200 | `100` | 当前整页缩放百分比；每次按快捷键或点设置页按钮调整 10。 |
 
